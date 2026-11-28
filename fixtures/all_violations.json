@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "account": "demo-company-dev",
+  "captured_at": "2026-11-20",
+  "s3_buckets": [
+    {"name": "customer-exports", "public_access": true, "encrypted": false},
+    {"name": "app-logs", "public_access": false, "encrypted": true}
+  ],
+  "security_groups": [
+    {"id": "sg-web", "name": "web-servers", "inbound": [
+      {"protocol": "tcp", "from_port": 443, "to_port": 443, "source": "0.0.0.0/0"},
+      {"protocol": "tcp", "from_port": 3389, "to_port": 3389, "source": "0.0.0.0/0"}
+    ]}
+  ],
+  "volumes": [{"id": "vol-app-01", "encrypted": false}],
+  "databases": [{"id": "db-orders", "engine": "postgres", "encrypted": true}],
+  "iam_users": [
+    {"name": "backup-bot", "access_keys": [
+      {"id": "AKIAEXAMPLEBACKUP01", "created": "2025-01-10", "active": true},
+      {"id": "AKIAEXAMPLEBACKUP02", "created": "2024-01-10", "active": false}
+    ]}
+  ],
+  "cloudtrail": [{"name": "main-trail", "is_logging": false, "multi_region": true}]
+}

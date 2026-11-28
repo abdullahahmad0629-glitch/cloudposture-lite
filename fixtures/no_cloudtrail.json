@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "account": "demo-company-sandbox",
+  "captured_at": "2026-11-20",
+  "s3_buckets": [{"name": "sandbox-data", "public_access": false, "encrypted": true}]
+}

@@ -1,0 +1,12 @@
+# Local database and generated credentials: never commit
+data/
+*.db
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Editors / OS
+.DS_Store
+Thumbs.db

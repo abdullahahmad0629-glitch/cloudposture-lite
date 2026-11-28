@@ -1,0 +1,18 @@
+{
+  "_comment": "Ground truth used by tests and scripts/measure.py. Each entry lists the [rule_id, asset_id] pairs that MUST be found - nothing more.",
+  "clean.json": [],
+  "t1_public_storage.json": [["PUBLIC_STORAGE", "s3:customer-exports"]],
+  "t2_open_ingress.json": [["OPEN_INGRESS", "sg:sg-web"]],
+  "t3_missing_encryption.json": [["UNENCRYPTED_STORAGE", "volume:vol-app-01"]],
+  "t4_stale_key.json": [["STALE_ACCESS_KEY", "iam:deploy-bot"]],
+  "t5_logging_disabled.json": [["LOGGING_DISABLED", "trail:main-trail"]],
+  "no_cloudtrail.json": [["LOGGING_DISABLED", "account:demo-company-sandbox"]],
+  "all_violations.json": [
+    ["PUBLIC_STORAGE", "s3:customer-exports"],
+    ["OPEN_INGRESS", "sg:sg-web"],
+    ["UNENCRYPTED_STORAGE", "s3:customer-exports"],
+    ["UNENCRYPTED_STORAGE", "volume:vol-app-01"],
+    ["STALE_ACCESS_KEY", "iam:backup-bot"],
+    ["LOGGING_DISABLED", "trail:main-trail"]
+  ]
+}

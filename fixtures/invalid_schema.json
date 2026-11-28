@@ -1,0 +1,6 @@
+{
+  "account": "demo-company-prod",
+  "captured_at": "2026-11-20",
+  "security_groups": [{"id": "sg-bad", "inbound": [{"protocol": "tcp", "from_port": 70000, "to_port": 70000, "source": "everyone"}]}],
+  "iam_users": [{"name": "leaky", "access_keys": [{"id": "AKIAEXAMPLELEAKY01", "created": "2026-01-01", "secret_access_key": "FAKE-SECRET-DO-NOT-STORE"}]}]
+}

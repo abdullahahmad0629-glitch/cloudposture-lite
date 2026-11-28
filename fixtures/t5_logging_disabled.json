@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "account": "demo-company-prod",
+  "captured_at": "2026-11-20",
+  "s3_buckets": [
+    {"name": "customer-exports", "public_access": false, "encrypted": true},
+    {"name": "app-logs", "public_access": false, "encrypted": true}
+  ],
+  "security_groups": [
+    {"id": "sg-web", "name": "web-servers", "inbound": [
+      {"protocol": "tcp", "from_port": 443, "to_port": 443, "source": "0.0.0.0/0"},
+      {"protocol": "tcp", "from_port": 22, "to_port": 22, "source": "10.0.0.0/16"}
+    ]}
+  ],
+  "volumes": [{"id": "vol-app-01", "encrypted": true}],
+  "databases": [{"id": "db-orders", "engine": "postgres", "encrypted": true}],
+  "iam_users": [
+    {"name": "deploy-bot", "access_keys": [{"id": "AKIAEXAMPLEDEPLOY01", "created": "2026-10-01", "active": true}]}
+  ],
+  "cloudtrail": [{"name": "main-trail", "is_logging": false, "multi_region": true}]
+}
