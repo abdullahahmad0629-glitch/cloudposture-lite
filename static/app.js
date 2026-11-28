@@ -581,8 +581,43 @@ async function setFindingStatus(findingId, status) {
   }
 }
 
+function filenameFrom(disposition, fallback) {
+  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition || "");
+  // Keep only safe characters so a header value can't produce an odd file name.
+  const name = m ? decodeURIComponent(m[1]).replace(/[^A-Za-z0-9._-]/g, "_") : "";
+  return name || fallback;
+}
+
 async function exportReport(scanId) {
-  // TODO(Dawood): download the JSON from /api/scans/{id}/export
+  if (!scanId) return;
+  const button = $("export-btn");
+  button.disabled = true;
+  try {
+    // Plain GET, so no CSRF header is needed; the session cookie identifies the user.
+    const res = await fetch("/api/scans/" + encodeURIComponent(scanId) + "/export", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      const err = (data && data.error) || {};
+      throw new ApiError(res.status, err.code || "HTTP_" + res.status, err.message || res.statusText);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = el("a", { href: url, download: filenameFrom(res.headers.get("Content-Disposition"),
+      "cloudposture-report-" + scanId + ".json") });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showMessage("Report downloaded.", "success");
+  } catch (err) {
+    if (err.code === "AUTH_REQUIRED" || err.code === "SESSION_EXPIRED") handleSessionLost(err);
+    else reportError(err, "Export failed");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // ---- admin ----
@@ -619,6 +654,7 @@ function bindEvents() {
     e.preventDefault();
     if (state.scanId) loadFindings(state.scanId, currentFilters());
   });
+  $("export-btn").addEventListener("click", () => exportReport(state.scanId));
 }
 
 async function init() {
