@@ -217,16 +217,125 @@ function selectTab(panelId) {
 }
 
 // ---- FR-1 import / FR-2 inventory ----
+const MAX_UPLOAD_BYTES = 1_000_000; // mirrors config.MAX_UPLOAD_BYTES; the server re-checks
+
+// Pydantic-style details ([{loc, msg}]) or plain strings -> readable lines.
+function detailLines(details) {
+  if (!details) return [];
+  const list = Array.isArray(details) ? details : [details];
+  return list.map((d) => {
+    if (typeof d === "string") return d;
+    if (d && typeof d === "object") {
+      const loc = Array.isArray(d.loc) ? d.loc.join(".") : d.loc || d.field || "";
+      const msg = d.msg || d.message || JSON.stringify(d);
+      return loc ? loc + ": " + msg : msg;
+    }
+    return String(d);
+  });
+}
+
 async function uploadSnapshot(file) {
-  // TODO(Dawood): POST /api/snapshots (FormData); show error.details for invalid files
+  const out = clear($("upload-result"));
+  if (!file) return;
+
+  // Quick client-side checks for a nicer message; the server is the real gate.
+  if (!file.name.toLowerCase().endsWith(".json")) {
+    out.append(el("p", { className: "error", text: "Only .json files can be imported." }));
+    return;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    out.append(el("p", { className: "error", text: "File is larger than 1 MB." }));
+    return;
+  }
+
+  const form = new FormData();
+  form.append("file", file);
+  const button = $("upload-form").querySelector("button");
+  button.disabled = true;
+  try {
+    const snap = await api("POST", "/api/snapshots", form);
+    const count = snap && (snap.asset_count ?? (snap.assets ? snap.assets.length : undefined));
+    out.append(el("p", { className: "ok-text",
+      text: "Imported snapshot" + (snap && snap.account ? " for " + snap.account : "") +
+            (count !== undefined ? " (" + count + " assets)." : ".") }));
+    $("upload-form").reset();
+    await loadSnapshots();
+  } catch (err) {
+    const messages = {
+      UNSUPPORTED_FILE_TYPE: "Only .json files can be imported.",
+      FILE_TOO_LARGE: "File is larger than 1 MB.",
+      MALFORMED_JSON: "The file is not valid JSON.",
+      INVALID_SNAPSHOT: "The file does not match the snapshot format.",
+      DUPLICATE_SNAPSHOT: "This exact snapshot was already imported.",
+      FORBIDDEN: "Your role is not allowed to import snapshots.",
+    };
+    out.append(el("p", { className: "error", text: (messages[err.code] || err.message) + " (" + err.code + ")" }));
+    const lines = detailLines(err.details);
+    if (lines.length) out.append(el("ul", { className: "error-details" }, lines.map((l) => el("li", { text: l }))));
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadSnapshots() {
-  // TODO(Dawood): table with "Assets" and "Run scan" buttons
+  const box = $("snapshots-table");
+  try {
+    state.snapshots = asList(await api("GET", "/api/snapshots"), "snapshots");
+  } catch (err) {
+    clear(box).append(el("p", { className: "error", text: "Could not load snapshots: " + err.message }));
+    return;
+  }
+  const rows = state.snapshots.map((s) => el("tr", null, [
+    el("td", { text: s.account }),
+    el("td", { text: s.captured_at }),
+    el("td", { text: s.asset_count ?? "" }),
+    el("td", { text: s.uploaded_by ?? "" }),
+    el("td", { text: fmtDate(s.uploaded_at) }),
+    el("td", { className: "actions" }, [
+      el("button", { type: "button", className: "secondary small", text: "Assets", onclick: () => loadAssets(s.id) }),
+      canWrite() ? el("button", { type: "button", className: "small", text: "Run scan", onclick: (e) => runScan(s.id, e.target) }) : null,
+    ]),
+  ]));
+  clear(box).append(table(["Account", "Captured", "Assets", "Uploaded by", "Uploaded at", ""], rows,
+    "No snapshots yet." + (canWrite() ? " Import one above." : "")));
+}
+
+function describeAttrs(attrs) {
+  if (!attrs || typeof attrs !== "object") return "";
+  return Object.entries(attrs).map(([k, v]) => {
+    let text;
+    if (Array.isArray(v)) {
+      text = v.map((item) => (item && typeof item === "object"
+        ? Object.entries(item).map(([ik, iv]) => ik + "=" + iv).join(" ") : String(item))).join("; ");
+      text = text || "none";
+    } else if (v && typeof v === "object") {
+      text = JSON.stringify(v);
+    } else {
+      text = String(v);
+    }
+    return k + ": " + text;
+  }).join(" | ");
 }
 
 async function loadAssets(snapshotId) {
-  // TODO(Dawood)
+  const card = $("assets-card");
+  const box = clear($("assets-table"));
+  const snap = state.snapshots.find((s) => s.id === snapshotId);
+  $("assets-title").textContent = "Assets" + (snap ? " - " + snap.account + " (" + snap.captured_at + ")" : "");
+  card.hidden = false;
+  try {
+    const assets = asList(await api("GET", "/api/snapshots/" + encodeURIComponent(snapshotId) + "/assets"), "assets");
+    const rows = assets.map((a) => el("tr", null, [
+      el("td", null, badge(String(a.type || "").replace(/_/g, " "))),
+      el("td", { className: "mono", text: a.asset_id }),
+      el("td", { text: a.name ?? "" }),
+      el("td", { className: "mono", text: describeAttrs(a.attrs) }),
+    ]));
+    box.append(table(["Type", "Asset ID", "Name", "Attributes"], rows, "This snapshot has no assets."));
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    box.append(el("p", { className: "error", text: "Could not load assets: " + err.message }));
+  }
 }
 
 // ---- history + scans ----
@@ -269,6 +378,13 @@ function bindEvents() {
   });
   $("logout-btn").addEventListener("click", logout);
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
+
+  $("upload-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    uploadSnapshot($("upload-file").files[0]);
+  });
+  $("refresh-snapshots").addEventListener("click", loadSnapshots);
+  $("close-assets").addEventListener("click", () => { $("assets-card").hidden = true; });
 }
 
 async function init() {
