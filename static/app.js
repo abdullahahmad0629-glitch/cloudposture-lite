@@ -443,13 +443,142 @@ async function compareScans(olderId, newerId) {
 }
 
 // ---- FR-3..6 findings ----
+const SEVERITIES = new Set(SEVERITY_ORDER);
+const STATUSES = new Set(Object.keys(STATUS_LABELS));
+const MIN_NOTE_LENGTH = 10;
+
+function currentFilters() {
+  return { severity: $("filter-severity").value, status: $("filter-status").value };
+}
+
+function showValue(v) {
+  if (v === undefined) return "";
+  return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+}
+
+function evidenceRow(f, colspan) {
+  const ev = f.evidence || {};
+  const pairs = [
+    ["Field", ev.field],
+    ["Actual", showValue(ev.actual)],
+    ["Expected", showValue(ev.expected)],
+    ["Risk score", f.score_reason ? f.risk_score + " - " + f.score_reason : f.risk_score],
+    ["Recommended action", f.recommendation],
+    ["Rule", f.rule_id + (f.rule_version ? " v" + f.rule_version : "")],
+  ];
+  if (f.status_note) pairs.push(["Status note", f.status_note + (f.status_by ? " (" + f.status_by + ")" : "")]);
+  const dl = el("dl", null, pairs.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v ?? "" })]));
+  return el("tr", { className: "detail-row", hidden: true },
+    el("td", { colspan: String(colspan) }, el("div", { className: "evidence" }, dl)));
+}
+
 async function loadFindings(scanId, filters) {
-  // TODO(Dawood): severity/status filters; each row: risk, severity, rule, asset, reason,
-  // status, and an "Evidence" toggle showing evidence + score_reason + recommendation
+  state.scanId = scanId;
+  filters = filters || currentFilters();
+  const card = $("findings-card");
+  const box = clear($("findings-table"));
+  const summary = clear($("findings-summary"));
+  card.hidden = false;
+
+  const scan = state.scans.find((s) => s.id === scanId);
+  $("findings-title").textContent = "Findings" + (scan ? " - " + scanLabel(scan) : "");
+  document.querySelectorAll("#scans-table tbody tr").forEach((tr, i) => {
+    tr.classList.toggle("selected", !!state.scans[i] && state.scans[i].id === scanId);
+  });
+
+  // Only send filter values we know are valid; the server validates again.
+  const params = new URLSearchParams();
+  if (SEVERITIES.has(filters.severity)) params.set("severity", filters.severity);
+  if (STATUSES.has(filters.status)) params.set("status", filters.status);
+  const qs = params.toString() ? "?" + params.toString() : "";
+
+  let findings;
+  try {
+    findings = asList(await api("GET", "/api/scans/" + encodeURIComponent(scanId) + "/findings" + qs), "findings");
+  } catch (err) {
+    box.append(el("p", { className: "error", text: "Could not load findings: " + err.message }));
+    return;
+  }
+
+  // Highest risk first (the server should already do this, but keep the view stable).
+  findings.sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0));
+
+  const counts = {};
+  findings.forEach((f) => { counts[f.severity] = (counts[f.severity] || 0) + 1; });
+  summary.append(badge(findings.length + " shown"));
+  SEVERITY_ORDER.forEach((sev) => { if (counts[sev]) summary.append(badge(counts[sev] + " " + sev, "sev-" + sev)); });
+
+  const headers = ["Risk", "Severity", "Rule", "Asset", "Reason", "Status", ""];
+  const rows = [];
+  for (const f of findings) {
+    const detail = evidenceRow(f, headers.length);
+    const toggle = el("button", { type: "button", className: "secondary small", text: "Evidence",
+      "aria-expanded": "false",
+      onclick: () => {
+        detail.hidden = !detail.hidden;
+        toggle.setAttribute("aria-expanded", String(!detail.hidden));
+      } });
+    const actions = [toggle];
+    if (canWrite()) {
+      if (f.status !== "remediated") {
+        actions.push(el("button", { type: "button", className: "small", text: "Mark fixed",
+          onclick: () => setFindingStatus(f.id, "remediated") }));
+      }
+      if (f.status !== "exception") {
+        actions.push(el("button", { type: "button", className: "small danger", text: "Accept risk",
+          onclick: () => setFindingStatus(f.id, "exception") }));
+      }
+      if (f.status !== "open") {
+        actions.push(el("button", { type: "button", className: "secondary small", text: "Reopen",
+          onclick: () => setFindingStatus(f.id, "open") }));
+      }
+    }
+    rows.push(el("tr", null, [
+      el("td", { text: f.risk_score ?? "" }),
+      el("td", null, badge(f.severity, "sev-" + f.severity)),
+      el("td", { text: f.rule_title || f.rule_id }),
+      el("td", { className: "mono", text: f.asset_id }),
+      el("td", { text: f.reason }),
+      el("td", null, badge(STATUS_LABELS[f.status] || f.status, "st-" + f.status)),
+      el("td", { className: "actions" }, actions),
+    ]));
+    rows.push(detail);
+  }
+  box.append(table(headers, rows, filters.severity || filters.status
+    ? "No findings match these filters." : "No findings - this snapshot passed every enabled rule."));
 }
 
 async function setFindingStatus(findingId, status) {
-  // TODO(Dawood): "Accept risk" asks for a note AND a confirm() before sending
+  const body = { status };
+  if (status === "exception") {
+    const note = window.prompt("Why is this risk accepted? (at least " + MIN_NOTE_LENGTH + " characters)");
+    if (note === null) return; // cancelled
+    if (note.trim().length < MIN_NOTE_LENGTH) {
+      showMessage("A note of at least " + MIN_NOTE_LENGTH + " characters is required to accept a risk.", "error");
+      return;
+    }
+    if (!window.confirm("Accept this risk? The finding will be marked as an exception and recorded in the audit log.")) return;
+    body.note = note.trim();
+    body.confirm = true;
+  } else if (status === "remediated") {
+    if (!window.confirm("Mark this finding as fixed?")) return;
+    body.confirm = true;
+  } else {
+    body.confirm = true;
+  }
+
+  try {
+    await api("PATCH", "/api/findings/" + encodeURIComponent(findingId), body);
+    showMessage("Finding updated to \"" + (STATUS_LABELS[status] || status) + "\".", "success");
+    if (state.scanId) await loadFindings(state.scanId);
+  } catch (err) {
+    const messages = {
+      NOTE_REQUIRED: "A note of at least " + MIN_NOTE_LENGTH + " characters is required.",
+      CONFIRMATION_REQUIRED: "The change must be confirmed.",
+      FORBIDDEN: "Your role is not allowed to change findings.",
+    };
+    showMessage((messages[err.code] || err.message) + " (" + err.code + ")", "error");
+  }
 }
 
 async function exportReport(scanId) {
@@ -485,6 +614,10 @@ function bindEvents() {
   $("compare-form").addEventListener("submit", (e) => {
     e.preventDefault();
     compareScans($("compare-a").value, $("compare-b").value);
+  });
+  $("filter-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (state.scanId) loadFindings(state.scanId, currentFilters());
   });
 }
 
