@@ -210,3 +210,15 @@ def update_finding_status(conn, finding_id: str, status: str, note: str | None, 
         (status, note, by, _now(), finding_id),
     )
     conn.commit()
+
+
+def list_audit(conn, limit: int = 100) -> list[dict]:
+    """Newest events first. The limit is clamped so a request cannot dump the whole table."""
+    limit = max(1, min(int(limit), 1000))
+    out = []
+    for r in conn.execute("SELECT * FROM audit_events ORDER BY seq DESC LIMIT ?", (limit,)).fetchall():
+        d = dict(r)
+        raw = d.pop("details_json")
+        d["details"] = json.loads(raw) if raw else None
+        out.append(d)
+    return out
