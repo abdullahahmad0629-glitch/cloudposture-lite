@@ -133,3 +133,40 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 """
+
+
+
+# Used only if the engine's default_rule_config() is not written yet. Mirrors CONTRACTS.md section 3.
+_FALLBACK_RULE_CONFIG = {
+    "PUBLIC_STORAGE": {"enabled": True, "params": {}},
+    "OPEN_INGRESS": {"enabled": True, "params": {"sensitive_ports": [22, 3389]}},
+    "UNENCRYPTED_STORAGE": {"enabled": True, "params": {}},
+    "STALE_ACCESS_KEY": {"enabled": True, "params": {"max_age_days": 90}},
+    "LOGGING_DISABLED": {"enabled": True, "params": {}},
+}
+
+
+def _default_rule_config() -> dict:
+    try:
+        from .engine import default_rule_config
+        return default_rule_config()
+    except NotImplementedError:
+        return _FALLBACK_RULE_CONFIG
+
+
+def init_db() -> None:
+    """Create tables (safe to run on every start) and seed rule_config once."""
+    conn = connect()
+    try:
+        conn.executescript(SCHEMA)
+        conn.executescript(TRIGGERS)
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for rule_id, cfg in _default_rule_config().items():
+            conn.execute(
+                "INSERT OR IGNORE INTO rule_config (rule_id, enabled, params_json, updated_by, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (rule_id, int(cfg["enabled"]), json.dumps(cfg["params"], sort_keys=True), "system", now),
+            )
+        conn.commit()
+    finally:
+        conn.close()
