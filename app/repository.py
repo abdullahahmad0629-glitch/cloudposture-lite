@@ -222,3 +222,12 @@ def list_audit(conn, limit: int = 100) -> list[dict]:
         d["details"] = json.loads(raw) if raw else None
         out.append(d)
     return out
+
+
+def get_scan(conn, scan_id: str):
+    row = conn.execute("SELECT * FROM scans WHERE id = ?", (scan_id,)).fetchone()
+    if row is None:
+        return None
+    d = dict(row)
+    d["rule_config"] = json.loads(d.pop("rule_config_json"))
+    return d
