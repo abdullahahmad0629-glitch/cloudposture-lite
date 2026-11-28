@@ -621,12 +621,112 @@ async function exportReport(scanId) {
 }
 
 // ---- admin ----
+// GET /api/admin/rules may return a list of rules or a {rule_id: {...}} map.
+function normalizeRules(data) {
+  if (Array.isArray(data)) return data;
+  const src = data && (data.rules || data);
+  if (Array.isArray(src)) return src;
+  if (src && typeof src === "object") return Object.entries(src).map(([id, r]) => ({ rule_id: id, ...r }));
+  return [];
+}
+
 async function loadRules() {
-  // TODO(Dawood): edit enabled + params, confirm before saving
+  if (!isAdmin()) return;
+  const box = $("rules-table");
+  let rules;
+  try {
+    rules = normalizeRules(await api("GET", "/api/admin/rules"));
+  } catch (err) {
+    clear(box).append(el("p", { className: "error", text: "Could not load rules: " + err.message }));
+    return;
+  }
+  const rows = rules.map((r) => {
+    const enabled = el("input", { type: "checkbox", "aria-label": "Enabled " + r.rule_id });
+    enabled.checked = !!r.enabled;
+    const params = el("textarea", { rows: "2", spellcheck: "false", "aria-label": "Parameters " + r.rule_id });
+    params.value = JSON.stringify(r.params || {});
+    const save = el("button", { type: "button", className: "small", text: "Save",
+      onclick: () => saveRule(r.rule_id, enabled.checked, params.value, save) });
+    return el("tr", null, [
+      el("td", { className: "mono", text: r.rule_id }),
+      el("td", { text: r.title || r.rule_title || "" }),
+      el("td", null, r.severity ? badge(r.severity, "sev-" + r.severity) : ""),
+      el("td", null, enabled),
+      el("td", null, params),
+      el("td", { className: "actions" }, save),
+    ]);
+  });
+  clear(box).append(table(["Rule", "Title", "Severity", "Enabled", "Parameters (JSON)", ""], rows, "No rules found."));
+}
+
+async function saveRule(ruleId, enabled, paramsText, button) {
+  let params;
+  try {
+    params = JSON.parse(paramsText || "{}");
+    if (!params || typeof params !== "object" || Array.isArray(params)) throw new Error("not an object");
+  } catch (e) {
+    showMessage("Parameters for " + ruleId + " must be a JSON object, e.g. {\"max_age_days\": 90}.", "error");
+    return;
+  }
+  const summary = ruleId + ": " + (enabled ? "enabled" : "DISABLED") + ", params " + JSON.stringify(params);
+  if (!window.confirm("Save this rule change?\n\n" + summary + "\n\nIt affects every new scan and is recorded in the audit log.")) return;
+
+  button.disabled = true;
+  try {
+    await api("PUT", "/api/admin/rules/" + encodeURIComponent(ruleId), { enabled, params, confirm: true });
+    showMessage("Rule " + ruleId + " saved.", "success");
+    await loadRules();
+  } catch (err) {
+    reportError(err, "Could not save " + ruleId);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadAudit() {
-  // TODO(Dawood): table + "Verify hash chain" button
+  if (!isAdmin()) return;
+  const box = $("audit-table");
+  let events;
+  try {
+    events = asList(await api("GET", "/api/admin/audit?limit=200"), "events");
+  } catch (err) {
+    clear(box).append(el("p", { className: "error", text: "Could not load audit log: " + err.message }));
+    return;
+  }
+  const rows = events.map((e) => {
+    const outcomeCls = /^(success|ok|allowed)$/i.test(e.outcome || "") ? "st-remediated" : "st-open";
+    const details = e.details && typeof e.details === "object" ? JSON.stringify(e.details) : (e.details ?? "");
+    return el("tr", null, [
+      el("td", { text: e.seq }),
+      el("td", { text: fmtDate(e.ts) }),
+      el("td", { text: e.actor ?? "" }),
+      el("td", { text: e.role ?? "" }),
+      el("td", { text: e.action }),
+      el("td", { className: "mono", text: e.target ?? "" }),
+      el("td", null, badge(e.outcome || "", outcomeCls)),
+      el("td", { className: "mono", text: details }),
+      el("td", { className: "mono", title: e.hash || "", text: (e.hash || "").slice(0, 12) }),
+    ]);
+  });
+  clear(box).append(table(["#", "Time", "Actor", "Role", "Action", "Target", "Outcome", "Details", "Hash"],
+    rows, "The audit log is empty."));
+}
+
+async function verifyAudit() {
+  const out = clear($("audit-verify"));
+  try {
+    const res = await api("GET", "/api/admin/audit/verify");
+    if (res && res.valid) {
+      out.append(el("p", { className: "ok-text", text: "Hash chain is intact." +
+        (res.count !== undefined ? " " + res.count + " events checked." : "") }));
+    } else {
+      out.append(el("p", { className: "bad-text", text: "Hash chain is BROKEN" +
+        (res && res.broken_at_seq !== null && res.broken_at_seq !== undefined
+          ? " at event #" + res.broken_at_seq : "") + ". The audit log may have been tampered with." }));
+    }
+  } catch (err) {
+    out.append(el("p", { className: "error", text: "Could not verify: " + err.message }));
+  }
 }
 
 // ---- start up ----
@@ -655,6 +755,10 @@ function bindEvents() {
     if (state.scanId) loadFindings(state.scanId, currentFilters());
   });
   $("export-btn").addEventListener("click", () => exportReport(state.scanId));
+
+  $("refresh-rules").addEventListener("click", loadRules);
+  $("refresh-audit").addEventListener("click", loadAudit);
+  $("verify-audit").addEventListener("click", verifyAudit);
 }
 
 async function init() {
