@@ -339,12 +339,107 @@ async function loadAssets(snapshotId) {
 }
 
 // ---- history + scans ----
-async function runScan(snapshotId) {
-  // TODO(Dawood)
+function snapshotLabel(snapshotId) {
+  const s = state.snapshots.find((x) => x.id === snapshotId);
+  return s ? s.account + " (" + s.captured_at + ")" : String(snapshotId || "").slice(0, 8);
+}
+
+function scanLabel(scan) {
+  return fmtDate(scan.created_at) + " - " + snapshotLabel(scan.snapshot_id) +
+    " - " + (scan.finding_count ?? "?") + " findings";
+}
+
+async function runScan(snapshotId, button) {
+  if (button) button.disabled = true;
+  try {
+    const scan = await api("POST", "/api/snapshots/" + encodeURIComponent(snapshotId) + "/scan");
+    const count = scan && (scan.finding_count ?? (scan.findings ? scan.findings.length : undefined));
+    showMessage("Scan finished" + (count !== undefined ? ": " + count + " findings." : "."), "success");
+    await loadScans();
+    const scanId = scan && (scan.id || scan.scan_id);
+    if (scanId) {
+      selectTab("scans-tab");
+      loadFindings(scanId);
+    }
+  } catch (err) {
+    reportError(err, "Scan failed");
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 async function loadScans() {
-  // TODO(Dawood): scan history so two results can be compared
+  const box = $("scans-table");
+  try {
+    state.scans = asList(await api("GET", "/api/scans"), "scans");
+  } catch (err) {
+    clear(box).append(el("p", { className: "error", text: "Could not load scans: " + err.message }));
+    return;
+  }
+  const rows = state.scans.map((s) => el("tr", { className: s.id === state.scanId ? "selected" : null }, [
+    el("td", { text: fmtDate(s.created_at) }),
+    el("td", { text: snapshotLabel(s.snapshot_id) }),
+    el("td", { text: s.finding_count ?? "" }),
+    el("td", { text: s.engine_version ?? "" }),
+    el("td", { text: s.duration_ms !== undefined && s.duration_ms !== null ? Number(s.duration_ms).toFixed(1) + " ms" : "" }),
+    el("td", { text: s.created_by ?? "" }),
+    el("td", { className: "actions" },
+      el("button", { type: "button", className: "small", text: "Findings", onclick: () => loadFindings(s.id) })),
+  ]));
+  clear(box).append(table(["When", "Snapshot", "Findings", "Engine", "Duration", "By", ""], rows,
+    "No scans yet. Run one from the Snapshots tab."));
+  fillCompareSelects();
+}
+
+function fillCompareSelects() {
+  const a = $("compare-a");
+  const b = $("compare-b");
+  const keepA = a.value;
+  const keepB = b.value;
+  for (const sel of [a, b]) {
+    clear(sel);
+    state.scans.forEach((s) => sel.append(el("option", { value: s.id, text: scanLabel(s) })));
+  }
+  // Scans come newest first: default to comparing the two latest.
+  if (state.scans.length > 1) {
+    a.value = state.scans[1].id;
+    b.value = state.scans[0].id;
+  }
+  if (keepA && state.scans.some((s) => s.id === keepA)) a.value = keepA;
+  if (keepB && state.scans.some((s) => s.id === keepB)) b.value = keepB;
+}
+
+const findingKey = (f) => f.rule_id + " @ " + f.asset_id;
+
+async function compareScans(olderId, newerId) {
+  const out = clear($("compare-result"));
+  if (!olderId || !newerId || olderId === newerId) {
+    out.append(el("p", { className: "error", text: "Pick two different scans." }));
+    return;
+  }
+  try {
+    const [older, newer] = await Promise.all([olderId, newerId].map(async (id) =>
+      asList(await api("GET", "/api/scans/" + encodeURIComponent(id) + "/findings"), "findings")));
+    const oldKeys = new Set(older.map(findingKey));
+    const newKeys = new Set(newer.map(findingKey));
+    const added = newer.filter((f) => !oldKeys.has(findingKey(f)));
+    const gone = older.filter((f) => !newKeys.has(findingKey(f)));
+    const same = newer.filter((f) => oldKeys.has(findingKey(f)));
+
+    const column = (title, list, cls) => el("div", null, [
+      el("h3", { className: cls, text: title + " (" + list.length + ")" }),
+      list.length
+        ? el("ul", null, list.map((f) => el("li", null, [badge(f.severity, "sev-" + f.severity), " ", findingKey(f)])))
+        : el("p", { className: "empty", text: "None" }),
+    ]);
+    out.append(el("div", { className: "compare-grid" }, [
+      column("New in newer scan", added, "bad-text"),
+      column("Gone in newer scan", gone, "ok-text"),
+      column("In both", same, null),
+    ]));
+  } catch (err) {
+    out.append(el("p", { className: "error", text: "Could not compare: " + err.message }));
+  }
 }
 
 // ---- FR-3..6 findings ----
@@ -385,6 +480,12 @@ function bindEvents() {
   });
   $("refresh-snapshots").addEventListener("click", loadSnapshots);
   $("close-assets").addEventListener("click", () => { $("assets-card").hidden = true; });
+
+  $("refresh-scans").addEventListener("click", loadScans);
+  $("compare-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    compareScans($("compare-a").value, $("compare-b").value);
+  });
 }
 
 async function init() {
