@@ -170,3 +170,21 @@ def init_db() -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+
+def get_db():
+    """FastAPI dependency: one connection per request.
+
+    Commits at the end even if the request failed with an HTTP error, so audit rows for
+    denied/failed requests are kept. Repository write functions also commit/rollback their own
+    multi-step changes, so a half-finished import or scan is never stored.
+    """
+    conn = connect()
+    try:
+        yield conn
+    finally:
+        try:
+            conn.commit()
+        finally:
+            conn.close()
