@@ -83,3 +83,22 @@ def reset_rate_limits() -> None:
     """For tests."""
     with _lock:
         _attempts.clear()
+
+        
+# ---------------------------------------------------------------- sessions
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def create_session(conn, user_id: str) -> tuple[str, str]:
+    """Returns (session_token, csrf_token). Only the hash of the session token is stored."""
+    repository.delete_expired_sessions(conn, datetime.now(timezone.utc).isoformat())
+    token = secrets.token_urlsafe(32)
+    csrf = secrets.token_urlsafe(32)
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=SESSION_TTL_MINUTES)).isoformat()
+    repository.create_session(conn, _hash_token(token), user_id, csrf, expires)
+    return token, csrf
+
+
+def end_session(conn, token: str) -> None:
+    repository.delete_session(conn, _hash_token(token))
