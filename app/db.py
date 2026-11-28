@@ -4,6 +4,10 @@ The table list below is the AGREED data model (CONTRACTS.md section 5). Change i
 after telling the team. You write connect(), init_db() and the get_db() dependency.
 Hint: audit_events must be append-only (SQLite triggers can block UPDATE/DELETE).
 """
+import json
+import sqlite3
+from datetime import datetime, timezone
+
 from .config import db_path
 
 TABLES = """
@@ -19,13 +23,13 @@ audit_events(seq, ts, actor, role, action, target, outcome, details_json, prev_h
 """
 
 
-def connect():
-    raise NotImplementedError("TODO(Husnain)")
-
-
-def init_db() -> None:
-    raise NotImplementedError("TODO(Husnain): create tables, seed rule_config from engine.default_rule_config()")
-
-
-def get_db():
-    raise NotImplementedError("TODO(Husnain): FastAPI dependency, one connection per request")
+def connect() -> sqlite3.Connection:
+    """Open the database (creating the data/ folder if needed). Rows behave like dicts."""
+    path = db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # check_same_thread=False: FastAPI may run a dependency and its endpoint on different threads.
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
