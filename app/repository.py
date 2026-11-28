@@ -115,3 +115,20 @@ def get_assets(conn, snapshot_id: str) -> list[dict]:
     ).fetchall()
     return [{"asset_id": r["asset_id"], "type": r["type"], "name": r["name"],
              "attrs": json.loads(r["attrs_json"])} for r in rows]
+
+
+
+def get_rule_config(conn) -> dict:
+    """{rule_id: {"enabled": bool, "params": {...}}} - same shape engine.analyze() expects."""
+    rows = conn.execute("SELECT rule_id, enabled, params_json FROM rule_config ORDER BY rule_id").fetchall()
+    return {r["rule_id"]: {"enabled": bool(r["enabled"]), "params": json.loads(r["params_json"])} for r in rows}
+
+
+def update_rule_config(conn, rule_id: str, enabled: bool, params: dict, updated_by: str) -> None:
+    conn.execute(
+        "INSERT INTO rule_config (rule_id, enabled, params_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(rule_id) DO UPDATE SET enabled = excluded.enabled, params_json = excluded.params_json, "
+        "updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+        (rule_id, int(enabled), json.dumps(params, sort_keys=True), updated_by, _now()),
+    )
+    conn.commit()
