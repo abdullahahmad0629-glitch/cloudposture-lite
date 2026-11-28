@@ -56,3 +56,30 @@ def verify_password(password: str, stored: str) -> bool:
 
 # Used when the username does not exist, so "unknown user" takes as long as "wrong password".
 DUMMY_HASH = hash_password("not-a-real-password")
+
+
+# ---------------------------------------------------------------- rate limiting (in memory)
+_attempts: dict[str, deque] = defaultdict(deque)
+_lock = threading.Lock()
+
+
+def rate_limit(key: str, max_attempts: int, window_seconds: int) -> None:
+    """Allow at most max_attempts per window for this key, else raise 429 RATE_LIMITED.
+    Also usable for uploads: rate_limit(f"upload:{user['id']}", UPLOADS_PER_MINUTE, 60).
+    Counters live in memory, so they reset when the server restarts."""
+    now = time.monotonic()
+    with _lock:
+        q = _attempts[key]
+        while q and now - q[0] >= window_seconds:
+            q.popleft()
+        if len(q) >= max_attempts:
+            retry = max(1, int(window_seconds - (now - q[0])))
+            raise ApiError(429, "RATE_LIMITED", "Too many attempts. Please wait and try again.",
+                           headers={"Retry-After": str(retry)})
+        q.append(now)
+
+
+def reset_rate_limits() -> None:
+    """For tests."""
+    with _lock:
+        _attempts.clear()
