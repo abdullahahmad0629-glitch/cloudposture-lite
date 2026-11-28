@@ -58,9 +58,8 @@ def run_scan(snapshot_id: str, user=Depends(require_roles("admin", "analyst")), 
 
 
 @router.get("/scans")
-def list_scans(snapshot_id: str | None = None):
-    # TODO(Husnain): scan history, newest first
-    raise NotImplementedError
+def list_scans(snapshot_id: str | None = None, user=Depends(require_roles()), conn=Depends(get_db)):
+    return repository.list_scans(conn, snapshot_id)
 
 
 @router.get("/scans/{scan_id}/findings")
