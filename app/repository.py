@@ -132,3 +132,47 @@ def update_rule_config(conn, rule_id: str, enabled: bool, params: dict, updated_
         (rule_id, int(enabled), json.dumps(params, sort_keys=True), updated_by, _now()),
     )
     conn.commit()
+
+
+
+def create_scan(conn, *, snapshot_id: str, engine_version: str, rule_config: dict,
+                findings: list[dict], duration_ms: float, created_by: str) -> str:
+    """Store a scan with the exact rule config used and all its findings, or nothing at all."""
+    scan_id = _new_id()
+    try:
+        conn.execute(
+            "INSERT INTO scans (id, snapshot_id, engine_version, rule_config_json, finding_count, "
+            "duration_ms, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (scan_id, snapshot_id, engine_version, json.dumps(rule_config, sort_keys=True),
+             len(findings), duration_ms, created_by, _now()),
+        )
+        conn.executemany(
+            "INSERT INTO findings (id, scan_id, rule_id, rule_version, rule_title, asset_id, severity, "
+            "risk_score, score_reason, reason, evidence_json, recommendation, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
+            [(_new_id(), scan_id, f["rule_id"], f["rule_version"], f["rule_title"], f["asset_id"],
+              f["severity"], f["risk_score"], f["score_reason"], f["reason"],
+              json.dumps(f["evidence"], sort_keys=True), f["recommendation"]) for f in findings],
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return scan_id
+
+
+def list_scans(conn, snapshot_id: str | None = None) -> list[dict]:
+    sql = ("SELECT s.id, s.snapshot_id, s.engine_version, s.rule_config_json, s.finding_count, "
+           "s.duration_ms, s.created_by, s.created_at, sn.account, sn.captured_at "
+           "FROM scans s JOIN snapshots sn ON sn.id = s.snapshot_id")
+    args: tuple = ()
+    if snapshot_id is not None:
+        sql += " WHERE s.snapshot_id = ?"
+        args = (snapshot_id,)
+    sql += " ORDER BY s.created_at DESC, s.rowid DESC"
+    out = []
+    for r in conn.execute(sql, args).fetchall():
+        d = dict(r)
+        d["rule_config"] = json.loads(d.pop("rule_config_json"))
+        out.append(d)
+    return out
