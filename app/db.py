@@ -33,3 +33,93 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn
+
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id            TEXT PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'analyst', 'viewer')),
+    created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    csrf_token TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS snapshots (
+    id          TEXT PRIMARY KEY,
+    account     TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    sha256      TEXT NOT NULL UNIQUE,
+    asset_count INTEGER NOT NULL,
+    uploaded_by TEXT NOT NULL,
+    uploaded_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS assets (
+    snapshot_id TEXT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+    asset_id    TEXT NOT NULL,
+    type        TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    attrs_json  TEXT NOT NULL,
+    PRIMARY KEY (snapshot_id, asset_id)
+);
+
+CREATE TABLE IF NOT EXISTS scans (
+    id               TEXT PRIMARY KEY,
+    snapshot_id      TEXT NOT NULL REFERENCES snapshots(id),
+    engine_version   TEXT NOT NULL,
+    rule_config_json TEXT NOT NULL,
+    finding_count    INTEGER NOT NULL,
+    duration_ms      REAL NOT NULL,
+    created_by       TEXT NOT NULL,
+    created_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS findings (
+    id             TEXT PRIMARY KEY,
+    scan_id        TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    rule_id        TEXT NOT NULL,
+    rule_version   TEXT NOT NULL,
+    rule_title     TEXT NOT NULL,
+    asset_id       TEXT NOT NULL,
+    severity       TEXT NOT NULL CHECK (severity IN ('critical', 'high', 'medium', 'low')),
+    risk_score     REAL NOT NULL,
+    score_reason   TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    evidence_json  TEXT NOT NULL,
+    recommendation TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'exception', 'remediated')),
+    status_note    TEXT,
+    status_by      TEXT,
+    status_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_findings_scan ON findings(scan_id);
+
+CREATE TABLE IF NOT EXISTS rule_config (
+    rule_id     TEXT PRIMARY KEY,
+    enabled     INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    params_json TEXT NOT NULL,
+    updated_by  TEXT,
+    updated_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts           TEXT NOT NULL,
+    actor        TEXT NOT NULL,
+    role         TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    target       TEXT,
+    outcome      TEXT NOT NULL,
+    details_json TEXT,
+    prev_hash    TEXT NOT NULL,
+    hash         TEXT NOT NULL
+);
+"""
