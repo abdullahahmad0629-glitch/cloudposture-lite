@@ -72,3 +72,46 @@ def delete_session(conn, token_hash: str) -> None:
 def delete_expired_sessions(conn, now_iso: str) -> None:
     conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now_iso,))
     conn.commit()
+
+
+def find_snapshot_by_hash(conn, sha256: str):
+    return _dict(conn.execute("SELECT * FROM snapshots WHERE sha256 = ?", (sha256,)).fetchone())
+
+
+def create_snapshot(conn, *, account: str, captured_at: str, sha256: str, assets: list[dict], uploaded_by: str) -> str:
+    """Store the snapshot and all its assets together, or nothing at all."""
+    snapshot_id = _new_id()
+    try:
+        conn.execute(
+            "INSERT INTO snapshots (id, account, captured_at, sha256, asset_count, uploaded_by, uploaded_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (snapshot_id, account, captured_at, sha256, len(assets), uploaded_by, _now()),
+        )
+        conn.executemany(
+            "INSERT INTO assets (snapshot_id, asset_id, type, name, attrs_json) VALUES (?, ?, ?, ?, ?)",
+            [(snapshot_id, a["asset_id"], a["type"], a["name"], json.dumps(a.get("attrs", {}), sort_keys=True))
+             for a in assets],
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return snapshot_id
+
+
+def list_snapshots(conn) -> list[dict]:
+    rows = conn.execute("SELECT * FROM snapshots ORDER BY uploaded_at DESC, rowid DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_snapshot(conn, snapshot_id: str):
+    return _dict(conn.execute("SELECT * FROM snapshots WHERE id = ?", (snapshot_id,)).fetchone())
+
+
+def get_assets(conn, snapshot_id: str) -> list[dict]:
+    rows = conn.execute(
+        "SELECT asset_id, type, name, attrs_json FROM assets WHERE snapshot_id = ? ORDER BY asset_id",
+        (snapshot_id,),
+    ).fetchall()
+    return [{"asset_id": r["asset_id"], "type": r["type"], "name": r["name"],
+             "attrs": json.loads(r["attrs_json"])} for r in rows]
