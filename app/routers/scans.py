@@ -35,6 +35,7 @@ def update_finding(finding_id: str):
 
 @router.get("/scans/{scan_id}/export")
 def export_report(scan_id: str):
-    # TODO(Dawood): roles admin/analyst; sanitized JSON report (no full key IDs, no passwords);
+    # OWNER: Husnain (rest of this file: Dawood)
+    # TODO(Husnain): roles admin/analyst; sanitized JSON report (no full key IDs, no passwords);
     # Content-Disposition: attachment; audit
     raise NotImplementedError

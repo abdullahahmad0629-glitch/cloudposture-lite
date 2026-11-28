@@ -38,11 +38,11 @@ status (open|exception|remediated), status_note
 ## 5. Database tables
 Listed in `app/db.py`.
 
-## 6. Audit event
+## 6. Audit event (Abdullah)
 `seq, ts, actor, role, action, target, outcome, details (redacted), prev_hash, hash`
 Actions: login, logout, snapshot_import, scan, finding_status_change, export, config_change, access_check.
 
-## 7. API (Dawood builds, Husnain calls)
+## 7. API (owners in README, Husnain calls)
 | Method | Path | Roles |
 |---|---|---|
 | POST | /api/auth/login, /api/auth/logout | anyone / signed in |

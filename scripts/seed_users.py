@@ -1,4 +1,4 @@
-"""Create admin / analyst / viewer demo accounts.   OWNER: Dawood
+"""Create admin / analyst / viewer demo accounts.   OWNER: Abdullah
 Generate random passwords, never hard-code them, never commit them.
 """
-# TODO(Dawood)
+# TODO(Abdullah)
