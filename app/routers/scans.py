@@ -63,9 +63,15 @@ def list_scans(snapshot_id: str | None = None, user=Depends(require_roles()), co
 
 
 @router.get("/scans/{scan_id}/findings")
-def list_findings(scan_id: str, severity: str | None = None, status: str | None = None):
-    # TODO(Husnain): filters must only accept the allowed values; highest risk first
-    raise NotImplementedError
+def list_findings(scan_id: str, severity: str | None = None, status: str | None = None,
+                  user=Depends(require_roles()), conn=Depends(get_db)):
+    if severity is not None and severity not in SEVERITIES:
+        raise ApiError(400, "INVALID_REQUEST", "Unknown severity filter.")
+    if status is not None and status not in STATUSES:
+        raise ApiError(400, "INVALID_REQUEST", "Unknown status filter.")
+    if repository.get_scan(conn, scan_id) is None:
+        raise ApiError(404, "NOT_FOUND", "Scan not found.")
+    return repository.list_findings(conn, scan_id, severity=severity, status=status)
 
 
 @router.patch("/findings/{finding_id}")
