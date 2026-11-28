@@ -176,3 +176,37 @@ def list_scans(conn, snapshot_id: str | None = None) -> list[dict]:
         d["rule_config"] = json.loads(d.pop("rule_config_json"))
         out.append(d)
     return out
+
+
+
+def _finding(row) -> dict:
+    d = dict(row)
+    d["evidence"] = json.loads(d.pop("evidence_json"))
+    return d
+
+
+def list_findings(conn, scan_id: str, *, severity=None, status=None) -> list[dict]:
+    """Highest risk first. severity/status are optional filters (values are bound, never inlined)."""
+    sql = "SELECT * FROM findings WHERE scan_id = ?"
+    args: list = [scan_id]
+    if severity is not None:
+        sql += " AND severity = ?"
+        args.append(severity)
+    if status is not None:
+        sql += " AND status = ?"
+        args.append(status)
+    sql += f" ORDER BY risk_score DESC, {SEVERITY_ORDER}, rule_id, asset_id"
+    return [_finding(r) for r in conn.execute(sql, args).fetchall()]
+
+
+def get_finding(conn, finding_id: str):
+    row = conn.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
+    return _finding(row) if row is not None else None
+
+
+def update_finding_status(conn, finding_id: str, status: str, note: str | None, by: str) -> None:
+    conn.execute(
+        "UPDATE findings SET status = ?, status_note = ?, status_by = ?, status_at = ? WHERE id = ?",
+        (status, note, by, _now(), finding_id),
+    )
+    conn.commit()
