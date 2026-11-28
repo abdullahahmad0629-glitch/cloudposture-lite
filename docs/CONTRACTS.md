@@ -15,7 +15,7 @@ cloudtrail[]:      name, is_logging, multi_region
 ```
 Limits: `.json` only, max 1 MB, unknown fields rejected.
 
-## 2. Asset (Saad produces, Dawood stores, Husnain displays)
+## 2. Asset (Saad produces, Husnain stores, Dawood displays)
 `{"asset_id": "s3:customer-exports", "type": "s3_bucket", "name": "customer-exports", "attrs": {...}}`
 Asset ID prefixes: `account:`, `s3:`, `sg:`, `volume:`, `db:`, `iam:`, `trail:` (they must match `fixtures/expected.json`).
 
@@ -28,7 +28,7 @@ Asset ID prefixes: `account:`, `s3:`, `sg:`, `volume:`, `db:`, `iam:`, `trail:` 
 | STALE_ACCESS_KEY | T4 | high | `max_age_days: 90` |
 | LOGGING_DISABLED | T5 | medium | — |
 
-## 4. Finding (Saad produces, Dawood stores, Husnain displays)
+## 4. Finding (Saad produces, Husnain stores, Dawood displays)
 ```
 rule_id, rule_version, rule_title, asset_id, severity, risk_score, score_reason,
 reason, evidence {field, actual, expected}, recommendation,
@@ -42,7 +42,7 @@ Listed in `app/db.py`.
 `seq, ts, actor, role, action, target, outcome, details (redacted), prev_hash, hash`
 Actions: login, logout, snapshot_import, scan, finding_status_change, export, config_change, access_check.
 
-## 7. API (owners in README, Husnain calls)
+## 7. API (owners in README, Dawood calls)
 | Method | Path | Roles |
 |---|---|---|
 | POST | /api/auth/login, /api/auth/logout | anyone / signed in |

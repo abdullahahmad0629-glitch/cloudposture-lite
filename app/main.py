@@ -1,6 +1,6 @@
-"""Entry point.  Run:  uvicorn app.main:app --reload     OWNER: Dawood
+"""Entry point.  Run:  uvicorn app.main:app --reload     OWNER: Husnain
 
-TODO(Dawood): call init_db() on startup, add error handlers (stable error codes, no stack
+TODO(Husnain): call init_db() on startup, add error handlers (stable error codes, no stack
 traces, see CONTRACTS.md section 8), add security headers, mount static/ last.
 """
 from fastapi import FastAPI

@@ -1,4 +1,4 @@
-"""SQLite connection + tables (layer 4).  OWNER: Dawood
+"""SQLite connection + tables (layer 4).  OWNER: Husnain
 
 The table list below is the AGREED data model (CONTRACTS.md section 5). Change it only
 after telling the team. You write connect(), init_db() and the get_db() dependency.
@@ -20,12 +20,12 @@ audit_events(seq, ts, actor, role, action, target, outcome, details_json, prev_h
 
 
 def connect():
-    raise NotImplementedError("TODO(Dawood)")
+    raise NotImplementedError("TODO(Husnain)")
 
 
 def init_db() -> None:
-    raise NotImplementedError("TODO(Dawood): create tables, seed rule_config from engine.default_rule_config()")
+    raise NotImplementedError("TODO(Husnain): create tables, seed rule_config from engine.default_rule_config()")
 
 
 def get_db():
-    raise NotImplementedError("TODO(Dawood): FastAPI dependency, one connection per request")
+    raise NotImplementedError("TODO(Husnain): FastAPI dependency, one connection per request")

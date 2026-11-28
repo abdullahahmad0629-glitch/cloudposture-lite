@@ -15,13 +15,13 @@ pytest                             # run tests
 ## Who owns what
 | Person | Role | Files |
 |---|---|---|
-| **Dawood** | Backend core: data, login, roles | `app/db.py`, `app/auth.py`, `app/repository.py`, `app/main.py`, `app/routers/auth_routes.py`, `app/routers/scans.py` (except export) |
+| **Husnain** | Backend core: data, login, roles | `app/db.py`, `app/auth.py`, `app/repository.py`, `app/main.py`, `app/routers/auth_routes.py`, `app/routers/scans.py` (except export) |
 | **Saad** | Security engine + upload | `app/engine/`, `fixtures/`, `app/routers/snapshots.py` |
-| **Husnain** | Frontend, reporting | `static/`, export endpoint in `app/routers/scans.py` |
+| **Dawood** | Frontend, reporting | `static/`, export endpoint in `app/routers/scans.py` |
 | **Abdullah** | Audit log, admin, testing, docs | `app/audit.py`, `app/routers/admin.py`, `scripts/seed_users.py`, `tests/`, `docs/` |
 
-Shared rule: edit only your own functions. Everyone uses Dawood's `require_roles` for role checks,
-Dawood's `repository.py` for SQL, and Abdullah's `audit.record` for logging. Don't write your own versions.
+Shared rule: edit only your own functions. Everyone uses Husnain's `require_roles` for role checks,
+Husnain's `repository.py` for SQL, and Abdullah's `audit.record` for logging. Don't write your own versions.
 
 Read `docs/CONTRACTS.md` first: it's how your code connects to everyone else's.
 Find your tasks by searching for your name, e.g. `TODO(Saad)` (VS Code: Ctrl+Shift+F).

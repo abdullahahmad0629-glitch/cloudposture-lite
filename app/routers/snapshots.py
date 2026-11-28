@@ -11,8 +11,8 @@ router = APIRouter(prefix="/api/snapshots", tags=["snapshots"])
 @router.post("", status_code=201)
 async def import_snapshot():
     # TODO(Saad): roles admin/analyst; check type + size; json.loads; Snapshot.model_validate
-    # (your schema); duplicate -> 409; build_inventory; store via Dawood's repository functions;
-    # audit every outcome (Abdullah's audit.record); use Dawood's require_roles for the role check
+    # (your schema); duplicate -> 409; build_inventory; store via Husnain's repository functions;
+    # audit every outcome (Abdullah's audit.record); use Husnain's require_roles for the role check
     raise NotImplementedError
 
 

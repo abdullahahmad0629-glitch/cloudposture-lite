@@ -1,4 +1,4 @@
-"""Login, sessions, CSRF, roles, rate limiting.  OWNER: Dawood
+"""Login, sessions, CSRF, roles, rate limiting.  OWNER: Husnain
 
 Checklist from the spec:
 [ ] password hashing (hashlib.scrypt or bcrypt), never store plain passwords
@@ -11,12 +11,12 @@ Checklist from the spec:
 
 
 def hash_password(password: str) -> str:
-    raise NotImplementedError("TODO(Dawood)")
+    raise NotImplementedError("TODO(Husnain)")
 
 
 def verify_password(password: str, stored: str) -> bool:
-    raise NotImplementedError("TODO(Dawood)")
+    raise NotImplementedError("TODO(Husnain)")
 
 
 def require_roles(*roles: str):
-    raise NotImplementedError("TODO(Dawood)")
+    raise NotImplementedError("TODO(Husnain)")
