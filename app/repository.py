@@ -41,3 +41,34 @@ def get_user_by_username(conn, username: str):
 
 def get_user(conn, user_id: str):
     return _dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+
+# --- sessions (used by auth.py) -------------------------------------------------------------
+# Only the SHA-256 of the session token is stored, so a leaked database cannot be used to log in.
+
+def create_session(conn, token_hash: str, user_id: str, csrf_token: str, expires_at: str) -> None:
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)",
+        (token_hash, user_id, csrf_token, expires_at),
+    )
+    conn.commit()
+
+
+def get_session(conn, token_hash: str):
+    """Session joined with its user (username, role), or None."""
+    return _dict(conn.execute(
+        "SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at, u.username, u.role "
+        "FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+        (token_hash,),
+    ).fetchone())
+
+
+def delete_session(conn, token_hash: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+    conn.commit()
+
+
+def delete_expired_sessions(conn, now_iso: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now_iso,))
+    conn.commit()
