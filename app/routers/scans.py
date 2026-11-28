@@ -6,9 +6,10 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
-from .. import audit, engine, repository
+from .. import audit, engine, report, repository
 from ..auth import require_roles
 from ..config import ENGINE_VERSION
 from ..db import get_db
@@ -105,8 +106,28 @@ def update_finding(finding_id: str, body: FindingUpdate,
 
 
 @router.get("/scans/{scan_id}/export")
-def export_report(scan_id: str):
+def export_report(scan_id: str,
+                  user=Depends(require_roles("admin", "analyst")),
+                  conn=Depends(get_db)):
     # OWNER: Dawood (rest of this file: Husnain)
-    # TODO(Dawood): roles admin/analyst; sanitized JSON report (no full key IDs, no passwords);
-    # Content-Disposition: attachment; audit
-    raise NotImplementedError
+    # Roles admin/analyst (server-side check); sanitized JSON report (no full key IDs,
+    # no passwords); downloaded as an attachment; every outcome audited.
+    who = dict(actor=user["username"], role=user["role"], action="export", target=scan_id)
+
+    scan = repository.get_scan(conn, scan_id)
+    if scan is None:
+        _log(conn, **who, outcome="failure", details={"reason": "NOT_FOUND"})
+        raise ApiError(404, "NOT_FOUND", "Scan not found.")
+
+    snapshot = repository.get_snapshot(conn, scan["snapshot_id"])
+    findings = repository.list_findings(conn, scan_id)
+    body = report.build_report(scan, snapshot, findings, generated_by=user["username"])
+
+    _log(conn, **who, outcome="success",
+         details={"finding_count": body["summary"]["total_findings"], "format": "json"})
+
+    filename = report.report_filename(scan_id, body["snapshot"]["captured_at"])
+    return JSONResponse(content=body, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+    })

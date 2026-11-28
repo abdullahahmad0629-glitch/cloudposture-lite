@@ -8,10 +8,152 @@
 </head>
 <body>
   <!-- OWNER: Dawood
-       Screens needed: login, import, snapshots + asset inventory, scan history,
+       Screens: login, import, snapshots + asset inventory, scan history,
        findings (severity/status filters, evidence, recommended action, mark fixed /
-       accept risk with confirmation), export, admin rules, admin audit log. -->
-  <h1>CloudPosture Lite</h1>
+       accept risk with confirmation), export, admin rules, admin audit log.
+       All dynamic content is added from app.js with textContent / createElement. -->
+  <header class="topbar">
+    <h1>CloudPosture Lite</h1>
+    <div id="user-box" class="user-box" hidden>
+      <span id="user-name"></span>
+      <span id="user-role" class="badge"></span>
+      <button id="logout-btn" type="button" class="secondary">Log out</button>
+    </div>
+  </header>
+
+  <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+
+  <!-- ===== Login ===== -->
+  <main id="login-view" class="view" hidden>
+    <section class="card narrow">
+      <h2>Sign in</h2>
+      <form id="login-form" autocomplete="on">
+        <label for="login-username">Username</label>
+        <input id="login-username" name="username" type="text" required maxlength="64" autocomplete="username">
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" required maxlength="128" autocomplete="current-password">
+        <button type="submit">Sign in</button>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </section>
+  </main>
+
+  <!-- ===== Signed-in app ===== -->
+  <main id="app-view" class="view" hidden>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" class="tab active" data-tab="snapshots-tab">Snapshots</button>
+      <button type="button" class="tab" data-tab="scans-tab">Scans &amp; findings</button>
+      <button type="button" class="tab admin-only" data-tab="rules-tab">Rules</button>
+      <button type="button" class="tab admin-only" data-tab="audit-tab">Audit log</button>
+    </nav>
+
+    <!-- FR-1 import / FR-2 inventory -->
+    <section id="snapshots-tab" class="tab-panel">
+      <div class="card writer-only">
+        <h2>Import snapshot</h2>
+        <form id="upload-form">
+          <label for="upload-file">Configuration snapshot (.json, max 1 MB)</label>
+          <input id="upload-file" name="file" type="file" accept=".json,application/json" required>
+          <button type="submit">Upload</button>
+        </form>
+        <div id="upload-result"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Snapshots</h2>
+          <button type="button" id="refresh-snapshots" class="secondary">Refresh</button>
+        </div>
+        <div id="snapshots-table"></div>
+      </div>
+
+      <div class="card" id="assets-card" hidden>
+        <div class="card-head">
+          <h2 id="assets-title">Assets</h2>
+          <button type="button" id="close-assets" class="secondary">Close</button>
+        </div>
+        <div id="assets-table"></div>
+      </div>
+    </section>
+
+    <!-- Scan history + FR-3..6 findings -->
+    <section id="scans-tab" class="tab-panel" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2>Scan history</h2>
+          <button type="button" id="refresh-scans" class="secondary">Refresh</button>
+        </div>
+        <div id="scans-table"></div>
+      </div>
+
+      <div class="card">
+        <h2>Compare two scans</h2>
+        <form id="compare-form" class="inline-form">
+          <label for="compare-a">Older scan</label>
+          <select id="compare-a" required></select>
+          <label for="compare-b">Newer scan</label>
+          <select id="compare-b" required></select>
+          <button type="submit">Compare</button>
+        </form>
+        <div id="compare-result"></div>
+      </div>
+
+      <div class="card" id="findings-card" hidden>
+        <div class="card-head">
+          <h2 id="findings-title">Findings</h2>
+          <button type="button" id="export-btn" class="writer-only">Export report (JSON)</button>
+        </div>
+        <form id="filter-form" class="inline-form">
+          <label for="filter-severity">Severity</label>
+          <select id="filter-severity">
+            <option value="">All</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <label for="filter-status">Status</label>
+          <select id="filter-status">
+            <option value="">All</option>
+            <option value="open">Open</option>
+            <option value="exception">Accepted risk</option>
+            <option value="remediated">Remediated</option>
+          </select>
+          <button type="submit" class="secondary">Apply</button>
+        </form>
+        <div id="findings-summary" class="summary"></div>
+        <div id="findings-table"></div>
+      </div>
+    </section>
+
+    <!-- Admin: rules -->
+    <section id="rules-tab" class="tab-panel admin-only" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2>Rule configuration</h2>
+          <button type="button" id="refresh-rules" class="secondary">Refresh</button>
+        </div>
+        <p class="hint">Changes apply to new scans only. Old scans keep the configuration they ran with.</p>
+        <div id="rules-table"></div>
+      </div>
+    </section>
+
+    <!-- Admin: audit log -->
+    <section id="audit-tab" class="tab-panel admin-only" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2>Audit log</h2>
+          <div class="btn-row">
+            <button type="button" id="verify-audit">Verify hash chain</button>
+            <button type="button" id="refresh-audit" class="secondary">Refresh</button>
+          </div>
+        </div>
+        <div id="audit-verify"></div>
+        <div id="audit-table"></div>
+      </div>
+    </section>
+  </main>
+
   <script src="/app.js"></script>
 </body>
 </html>
