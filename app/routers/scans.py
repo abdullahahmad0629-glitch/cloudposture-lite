@@ -26,6 +26,11 @@ def _log(conn, **kw) -> None:
     except NotImplementedError:   # Abdullah's audit.record is not written yet
         pass
 
+class FindingUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["open", "exception", "remediated"]
+    note: StrictStr | None = Field(default=None, max_length=500)
+    confirm: StrictBool = False
 
 @router.post("/snapshots/{snapshot_id}/scan", status_code=201)
 def run_scan(snapshot_id: str, user=Depends(require_roles("admin", "analyst")), conn=Depends(get_db)):
@@ -75,10 +80,28 @@ def list_findings(scan_id: str, severity: str | None = None, status: str | None 
 
 
 @router.patch("/findings/{finding_id}")
-def update_finding(finding_id: str):
-    # TODO(Husnain): body {status, note, confirm}; "exception" needs a note (10+ chars) AND
-    # confirm=true (NOTE_REQUIRED / CONFIRMATION_REQUIRED); audit from -> to
-    raise NotImplementedError
+def update_finding(finding_id: str, body: FindingUpdate,
+                   user=Depends(require_roles("admin", "analyst")), conn=Depends(get_db)):
+    who = dict(actor=user["username"], role=user["role"], action="finding_status_change", target=finding_id)
+    finding = repository.get_finding(conn, finding_id)
+    if finding is None:
+        _log(conn, **who, outcome="failure", details={"reason": "NOT_FOUND"})
+        raise ApiError(404, "NOT_FOUND", "Finding not found.")
+
+    note = body.note.strip() if body.note else None
+    if body.status == "exception":     # accepting a risk is a high-impact action
+        if not note or len(note) < 10:
+            _log(conn, **who, outcome="failure", details={"reason": "NOTE_REQUIRED"})
+            raise ApiError(400, "NOTE_REQUIRED", "An exception needs a written reason of at least 10 characters.")
+        if not body.confirm:
+            _log(conn, **who, outcome="failure", details={"reason": "CONFIRMATION_REQUIRED"})
+            raise ApiError(400, "CONFIRMATION_REQUIRED", "Please confirm that you accept this risk.")
+
+    repository.update_finding_status(conn, finding_id, body.status, note, user["username"])
+    _log(conn, **who, outcome="success",
+         details={"from": finding["status"], "to": body.status, "scan_id": finding["scan_id"],
+                  "rule_id": finding["rule_id"], "asset_id": finding["asset_id"], "note": note})
+    return repository.get_finding(conn, finding_id)
 
 
 @router.get("/scans/{scan_id}/export")
