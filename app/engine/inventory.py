@@ -26,7 +26,10 @@ def build_inventory(snapshot: Snapshot) -> list[dict]:
     add_asset(
         "account", "account",
         snapshot.account, snapshot.account,
-        {"captured_at": snapshot.captured_at.isoformat()}
+        {
+    "captured_at": snapshot.captured_at.isoformat(),
+    "has_cloudtrail": bool(snapshot.cloudtrail),
+}
     )
 
     # S3 buckets
