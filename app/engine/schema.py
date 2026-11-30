@@ -1,16 +1,29 @@
 from datetime import date
 from ipaddress import ip_network
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     StrictBool,
     StrictInt,
+    StringConstraints,
     Field,
     field_validator,
     model_validator,
 )
+
+
+# Account and resource names/ids: 1-128 chars from a safe character set
+# (threat model #14). Rejects markup such as "<script>" and oversized values.
+Name = Annotated[
+    str,
+    StringConstraints(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:/@+=,-]+$",
+    ),
+]
 
 
 class StrictModel(BaseModel):
@@ -18,7 +31,7 @@ class StrictModel(BaseModel):
 
 
 class S3Bucket(StrictModel):
-    name: str
+    name: Name
     public_access: StrictBool
     encrypted: StrictBool
 
@@ -43,18 +56,18 @@ class InboundRule(StrictModel):
 
 
 class SecurityGroup(StrictModel):
-    id: str
-    name: str | None = None
+    id: Name
+    name: Name | None = None
     inbound: list[InboundRule]
 
 
 class Volume(StrictModel):
-    id: str
+    id: Name
     encrypted: StrictBool
 
 
 class Database(StrictModel):
-    id: str
+    id: Name
     engine: str
     encrypted: StrictBool
 
@@ -66,19 +79,19 @@ class AccessKey(StrictModel):
 
 
 class IAMUser(StrictModel):
-    name: str
+    name: Name
     access_keys: list[AccessKey]
 
 
 class CloudTrail(StrictModel):
-    name: str
+    name: Name
     is_logging: StrictBool
     multi_region: StrictBool
 
 
 class Snapshot(StrictModel):
     schema_version: Literal["1.0"] = "1.0"
-    account: str = Field(min_length=1)
+    account: Name
     captured_at: date
 
     s3_buckets: list[S3Bucket] = Field(default_factory=list)

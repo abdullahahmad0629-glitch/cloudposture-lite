@@ -35,6 +35,21 @@ def _log(conn, user, outcome, target=None, details=None):
         pass
 
 
+def _describe_errors(exc: ValidationError, limit: int = 5) -> str:
+    """List which fields failed: location and error type only.
+
+    Never includes the submitted value (errors.py: no user input in messages).
+    """
+    parts = []
+    for err in exc.errors()[:limit]:
+        loc = ".".join(str(part) for part in err["loc"]) or "snapshot"
+        parts.append(f"{loc} ({err['type']})")
+    more = len(exc.errors()) - limit
+    if more > 0:
+        parts.append(f"and {more} more")
+    return "; ".join(parts) + "."
+
+
 @router.post("", status_code=201)
 async def import_snapshot(
     file: UploadFile = File(...),
@@ -80,15 +95,22 @@ async def import_snapshot(
         # Validate snapshot schema
         try:
             snapshot = Snapshot.model_validate(data)
-        except ValidationError:
+        except ValidationError as exc:
             raise ApiError(
                 400,
                 "INVALID_SNAPSHOT",
-                "Snapshot does not match the required schema.",
+                "Snapshot does not match the required schema: "
+                + _describe_errors(exc),
             )
 
-        # Duplicate detection
-        digest = hashlib.sha256(raw).hexdigest()
+        # Duplicate detection on the canonical form, so the same snapshot
+        # with different whitespace or key order is still caught.
+        canonical = json.dumps(
+            snapshot.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
         if repository.find_snapshot_by_hash(conn, digest):
             raise ApiError(
