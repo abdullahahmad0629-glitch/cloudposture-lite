@@ -114,6 +114,27 @@ def test_repeated_submission_returns_409(client):
     assert r.status_code == 409 and r.json()["error"]["code"] == "DUPLICATE_SNAPSHOT"
 
 
+@needs_upload
+def test_reformatted_duplicate_returns_409(client):
+    import json
+    from pathlib import Path
+    h = login(client, "analyst")
+    assert upload(client, h, "clean.json").status_code == 201
+    data = json.loads((Path(__file__).parent.parent / "fixtures" / "clean.json").read_text())
+    reformatted = json.dumps(data, indent=4, sort_keys=True).encode()   # same snapshot, new whitespace/order
+    r = upload(client, h, content=reformatted, filename="clean-pretty.json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "DUPLICATE_SNAPSHOT"
+
+
+@needs_upload
+def test_invalid_snapshot_names_failed_field_without_value(client):
+    bad = b'{"account": "<script>alert(1)</script>", "captured_at": "2026-11-20", "s3_buckets": [{"name": "b", "public_access": false, "encrypted": true}]}'
+    r = upload(client, login(client, "analyst"), content=bad, filename="bad.json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_SNAPSHOT"
+    assert "account" in r.json()["error"]["message"]
+    assert "<script>" not in r.text
+
+
 # ---------------------------------------------------------------- safe failure + injection
 @pytest.mark.parametrize("path", [
     "/api/scans/does-not-exist/findings",
