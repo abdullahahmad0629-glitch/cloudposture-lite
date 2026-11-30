@@ -132,8 +132,31 @@ function handleSessionLost(err) {
   if (!state.user) return;
   state.user = null;
   state.csrf = null;
-  showLogin();
-  showMessage(err.code === "SESSION_EXPIRED" ? "Your session expired. Please sign in again." : "Please sign in.", "error");
+  startFresh(err.code === "SESSION_EXPIRED" ? "Your session expired. Please sign in again." : "Please sign in.", "error");
+}
+
+// Reload the page so nothing from the previous session (tables, open panels, the admin
+// audit log, scan IDs) stays in memory or in the DOM for the next person who signs in.
+// The notice is carried across the reload and shown on the login screen.
+const NOTICE_KEY = "cpl-notice";
+
+function startFresh(text, kind) {
+  try {
+    sessionStorage.setItem(NOTICE_KEY, JSON.stringify({ text, kind: kind || "" }));
+  } catch (e) {
+    // Storage unavailable (e.g. private mode): the reload still happens, just without the notice.
+  }
+  window.location.replace(window.location.pathname);
+}
+
+function takeNotice() {
+  try {
+    const raw = sessionStorage.getItem(NOTICE_KEY);
+    sessionStorage.removeItem(NOTICE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 // Shared error display used by every screen.
@@ -175,8 +198,7 @@ async function logout() {
   state.user = null;
   state.csrf = null;
   state.scanId = null;
-  showLogin();
-  showMessage("You have been signed out.");
+  startFresh("You have been signed out.");
 }
 
 function showLogin() {
@@ -763,6 +785,7 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
+  const notice = takeNotice();
   try {
     const me = await api("GET", "/api/auth/me");
     state.user = { username: me.username, role: me.role };
@@ -770,6 +793,7 @@ async function init() {
     showApp();
   } catch (err) {
     showLogin();
+    if (notice) showMessage(notice.text, notice.kind);
   }
 }
 
