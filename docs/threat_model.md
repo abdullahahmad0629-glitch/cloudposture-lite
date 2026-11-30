@@ -1,6 +1,6 @@
 # Threat model  (OWNER: Abdullah)
 
-CloudPosture Lite runs on one laptop and audits synthetic AWS-style JSON snapshots. Every threat below is mapped to the mitigation in the code and to the automated test that proves it (`tests/<file>::<test>`). Tests marked *(pending engine)* switch on automatically once Saad's engine and upload endpoint are merged.
+CloudPosture Lite runs on one laptop and audits synthetic AWS-style JSON snapshots. Every threat below is mapped to the mitigation in the code and to the automated test that proves it (`tests/<file>::<test>`).
 
 ## Assets we protect
 | Asset | Why it matters |
@@ -60,11 +60,11 @@ flowchart LR
 | 10 | Repudiation | Someone edits or deletes audit rows to hide an action | SQLite triggers block UPDATE/DELETE; each row is hash-chained to the previous one; `verify_chain` reports the first broken row | `test_audit.py::test_database_blocks_editing_and_deleting`, `::test_tampering_is_detected_at_the_edited_row`, `::test_deleting_a_middle_row_is_detected`, `test_admin.py::test_verify_detects_tampering` |
 | 11 | Information disclosure | Passwords or tokens written into logs | Audit details redacted (`password`, `secret`, `token`, `cookie`, `csrf`, `session` → `[REDACTED]`); passwords never passed to the log | `test_audit.py::test_secrets_are_redacted_including_nested`, `test_api.py::test_audit_log_cannot_be_edited_and_has_no_passwords` |
 | 12 | Information disclosure | Stack traces or SQL in error responses | Global handlers return only `{"error": {code, message}}`; details stay in the server log | `test_api.py::test_unknown_id_returns_404_json_without_stack_trace` |
-| 13 | Information disclosure | Secrets inside an uploaded snapshot (e.g. `secret_access_key`) | Schema rejects unknown fields; errors never echo values; key IDs masked before storage; report export sanitized | `test_engine.py::test_secret_field_in_input_is_rejected`, `::test_access_key_id_is_masked_in_inventory`, `test_api.py::test_invalid_schema_returns_400_without_echoing_secret` *(pending engine)*; `test_report.py` (export) |
-| 14 | Information disclosure | XSS through a malicious name in a snapshot | Names restricted to a safe character set; frontend uses `textContent` only; CSP `default-src 'self'` blocks inline scripts | `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]` *(pending engine)*, `test_api.py::test_security_headers_are_set` |
-| 15 | Denial of service | Huge, malformed or wrong-type uploads | 1 MB cap read before parsing, `.json` only, strict schema, list-length limits, 10 uploads per minute | `test_api.py::test_oversized_file_returns_413`, `::test_malformed_json_returns_400`, `::test_wrong_file_type_is_rejected` *(pending engine)* |
+| 13 | Information disclosure | Secrets inside an uploaded snapshot (e.g. `secret_access_key`) | Schema rejects unknown fields; errors never echo values; key IDs masked before storage; report export sanitized | `test_engine.py::test_secret_field_in_input_is_rejected`, `::test_access_key_id_is_masked_in_inventory`, `test_api.py::test_invalid_schema_returns_400_without_echoing_secret`; `test_report.py` (export) |
+| 14 | Information disclosure | XSS through a malicious name in a snapshot | Names restricted to a safe character set; frontend uses `textContent` only; CSP `default-src 'self'` blocks inline scripts | `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]`, `test_api.py::test_invalid_snapshot_names_failed_field_without_value`, `::test_security_headers_are_set` |
+| 15 | Denial of service | Huge, malformed or wrong-type uploads | 1 MB cap read before parsing, `.json` only, strict schema, list-length limits, 10 uploads per minute | `test_api.py::test_oversized_file_returns_413`, `::test_malformed_json_returns_400`, `::test_wrong_file_type_is_rejected` |
 | 16 | Denial of service | Dumping the whole audit table in one request | `limit` must be 1–1000; repository clamps it again | `test_admin.py::test_audit_limit_bounds` |
-| 17 | Tampering | Replaying the same snapshot to skew history | SHA-256 of the normalized content is unique; repeat → 409 | `test_api.py::test_repeated_submission_returns_409` *(pending engine)* |
+| 17 | Tampering | Replaying the same snapshot to skew history | SHA-256 of the normalized content is unique; repeat → 409 | `test_api.py::test_repeated_submission_returns_409`, `::test_reformatted_duplicate_returns_409` |
 | 18 | Tampering | Clickjacking the admin page | `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'` | `test_api.py::test_security_headers_are_set` |
 
 ## Residual risks (also in `docs/limitations_ethics.md`)

@@ -1,6 +1,6 @@
 # Test plan and results  (OWNER: Abdullah)
 
-**Result on `main` (all four parts merged): 105 automated tests — 104 passed, 1 failed (99.0%).** The one failure is a real finding, tracked in the issues: snapshot names accept `<script>` (see [Known failure](#known-failure)). Live end-to-end run in the browser: every step worked, no server errors (screenshots in `docs/screenshots/`).
+**Result on `main` (all four parts merged): 107 automated tests — 107 passed, 0 failed (100%).** One real defect found during integration (snapshot names accepted `<script>`) was fixed in PR #12; see [Issues found and fixed](#issues-found-and-fixed). Live end-to-end run in the browser: every step worked, no server errors (screenshots in `docs/screenshots/`).
 
 How to reproduce: `pytest -v` (all tests), `pytest -rs` (skip reasons), `python scripts/measure.py` (metrics).
 
@@ -8,10 +8,10 @@ How to reproduce: `pytest -v` (all tests), `pytest -rs` (skip reasons), `python 
 |---|---|---|---|
 | `tests/test_audit.py` | 12 | 12 | hash chain, redaction, append-only, tamper detection |
 | `tests/test_admin.py` | 34 | 34 | admin roles, rule changes, audit log, chain verification |
-| `tests/test_api.py` | 31 | 31 | login, sessions, CSRF, roles, uploads, safe errors, injection, restart |
-| `tests/test_engine.py` | 23 | 22 | T1–T5, edge cases, input validation |
+| `tests/test_api.py` | 33 | 33 | login, sessions, CSRF, roles, uploads, safe errors, injection, restart |
+| `tests/test_engine.py` | 23 | 23 | T1–T5, edge cases, input validation |
 | `tests/test_report.py` | 5 | 5 | sanitized export |
-| **Total** | **105** | **104** | |
+| **Total** | **107** | **107** | |
 
 ## Mandatory cases (spec T1–T5)
 Ground truth for every fixture is in `fixtures/expected.json`. Each T fixture is `clean.json` with exactly one setting changed, so the expected result is unambiguous.
@@ -55,7 +55,8 @@ Ground truth for every fixture is in `fixtures/expected.json`. Each T fixture is
 | No secrets in logs | failed login `wrong-guess-123`; nested secret keys | never stored | absent; keys → `[REDACTED]` | `test_api.py::test_audit_log_cannot_be_edited_and_has_no_passwords`, `test_audit.py::test_secrets_are_redacted_including_nested` | **Pass** |
 | Export sanitized | report for a scan with key IDs | key IDs masked, no secrets | as expected | `test_report.py`; end-to-end run | **Pass** |
 | Security headers | `GET /` | CSP, `X-Frame-Options: DENY`, `nosniff` | present | `test_api.py::test_security_headers_are_set` | **Pass** |
-| HTML in a snapshot name | account `<script>` | rejected by schema | **accepted** | `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]` | **Fail** (see below) |
+| HTML in a snapshot name | account `<script>alert(1)</script>` | 400 `INVALID_SNAPSHOT` naming the field, value not echoed | 400, message names `account`, `<script>` absent from response | `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]`, `test_api.py::test_invalid_snapshot_names_failed_field_without_value` | **Pass** (fixed in #12) |
+| Reformatted duplicate | `clean.json` re-uploaded with new indentation and key order | 409 `DUPLICATE_SNAPSHOT` | 409 | `test_api.py::test_reformatted_duplicate_returns_409` | **Pass** |
 
 ## Edge cases
 | Case | Expected | Actual | Evidence |
@@ -68,7 +69,7 @@ Ground truth for every fixture is in `fixtures/expected.json`. Each T fixture is
 | Threshold raised to 1000 days | stale key no longer flagged | not flagged | `::test_stale_key_threshold_is_configurable` |
 | Rule disabled | no findings for it | none | `::test_disabled_rule_finds_nothing` |
 | Key ID in inventory | masked | `AKIA****OY01` | `::test_access_key_id_is_masked_in_inventory`; `screenshots/03_asset_inventory.jpg` |
-| Empty snapshot, future date, `"no"` for a bool, duplicate IDs | rejected | rejected | `::test_invalid_snapshots_are_rejected` (4 of 5 cases) |
+| Empty snapshot, future date, `"no"` for a bool, duplicate IDs, `<script>` in a name | rejected | rejected | `::test_invalid_snapshots_are_rejected` (all 5 cases) |
 
 ## End-to-end run (live system)
 **In the browser**, following the README: seed users → start server → analyst signs in → uploads `all_violations.json` (8 assets) → scan (6 findings, 0.3 ms) → evidence → viewer signs in (read-only UI; direct API calls to upload, change a rule and read the audit log all → 403) → admin opens the audit log, which shows the denied attempts → **"Hash chain is intact"**. Server log: no errors.
@@ -105,9 +106,16 @@ Recall:    100.0%
 | Precision / recall | **100% / 100%** on the 8 synthetic fixtures (12 expected findings) |
 | Median engine decision latency | **0.01–0.06 ms** per snapshot |
 | Scan latency through the API (`duration_ms`) | **0.3 ms** for `all_violations.json` (`screenshots/04_scan_finished.jpg`) |
-| Automated tests passing | **104 / 105 (99.0%)**; target ≥ 80% |
+| Automated tests passing | **107 / 107 (100%)**; target ≥ 80% |
 
 These figures describe the synthetic fixtures only; see `docs/limitations_ethics.md`.
 
-## Known failure
-`test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]`: the snapshot schema accepts any text as an account or resource name (e.g. `<script>alert(1)</script>`), with no length limit. **Not exploitable in the current UI**: the frontend renders names with `textContent` and the CSP `default-src 'self'` blocks inline scripts (`test_api.py::test_security_headers_are_set`). It is still a missing defence-in-depth layer, and it is tracked as a GitHub issue assigned to the engine owner. Fix: a character pattern and maximum length on name fields in `app/engine/schema.py`.
+## Issues found and fixed
+Integrating all four parts and running the full suite surfaced these, all now resolved:
+
+| Issue | How it was found | Fix |
+|---|---|---|
+| Snapshot names accepted any text (e.g. `<script>alert(1)</script>`) with no length limit. Not exploitable (the UI uses `textContent`; CSP blocks inline scripts), but a missing defence-in-depth layer | `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]` failed after the engine was merged | Issue #8 → PR #12: names limited to 1–128 characters from a safe set |
+| `INVALID_SNAPSHOT` didn't say which field was wrong (FR-1 "clear result") | review of the upload endpoint | PR #12: message lists failing field locations, never the submitted value |
+| The same snapshot with different whitespace wasn't detected as a duplicate | review of the upload endpoint | PR #12: hash of the normalised content; `test_reformatted_duplicate_returns_409` |
+| Two tests expected the upload response key `snapshot_id`; the endpoint returns `id` | tests failed on integration | PR #6: tests corrected; `CONTRACTS.md` updated |

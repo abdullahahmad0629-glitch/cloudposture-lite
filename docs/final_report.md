@@ -7,7 +7,7 @@
 ## Summary
 CloudPosture Lite is a working, locally run web application that audits exported AWS-style configuration snapshots against five security rules. Every finding is explained with evidence, scored, and tracked through a remediation and exception workflow. The application itself is protected by authenticated sessions, three server-enforced roles, CSRF protection, strict input validation, rate limiting, safe errors, and a hash-chained, append-only audit log.
 
-On the synthetic evaluation set it detects every seeded misconfiguration with **0 false positives and 0 false negatives** (5/5 rules covered), in under 0.1 ms per snapshot. **104 of 105** automated tests pass; the single failure is a known, non-exploitable input-validation gap (section 7.4).
+On the synthetic evaluation set it detects every seeded misconfiguration with **0 false positives and 0 false negatives** (5/5 rules covered), in under 0.1 ms per snapshot. All **107** automated tests pass. Integration testing found one input-validation gap, which was fixed before submission (section 7.4).
 
 ---
 
@@ -116,14 +116,14 @@ The full model is in `docs/threat_model.md`: assets, a data-flow diagram with th
 Complete tables are in `docs/test_plan.md`.
 
 ### 7.1 Automated tests
-**105 tests, 104 passing (99.0%)** — above the 80% requirement.
+**107 tests, 107 passing (100%)** — above the 80% requirement.
 
 | File | Tests | Passing | Focus |
 |---|---|---|---|
 | `test_audit.py` | 12 | 12 | hash chain, redaction, append-only, tampering |
 | `test_admin.py` | 34 | 34 | admin authorization, rule changes, audit endpoints |
-| `test_api.py` | 31 | 31 | authentication, sessions, CSRF, roles, uploads, injection, safe errors, restart |
-| `test_engine.py` | 23 | 22 | T1–T5, edge cases, input validation |
+| `test_api.py` | 33 | 33 | authentication, sessions, CSRF, roles, uploads, injection, safe errors, restart |
+| `test_engine.py` | 23 | 23 | T1–T5, edge cases, input validation |
 | `test_report.py` | 5 | 5 | sanitized export |
 
 The suite covers normal use (T1–T5, clean snapshot), invalid input (malformed, oversized, wrong type, secret fields), unauthorized actions (no session, wrong role, missing CSRF token), repeated submission, safe failure, recovery after restart, and edge cases (a key exactly 90 days old, inactive keys, full port ranges, HTTPS left open).
@@ -144,8 +144,10 @@ From `python scripts/measure.py` against `fixtures/expected.json`:
 ### 7.3 Live demonstration
 Following the README on a clean database: analyst uploads and scans `all_violations.json` (8 assets, 6 findings: 1 critical, 2 high, 3 medium); evidence is shown for each finding; a viewer's direct API calls to upload, change a rule and read the audit log are all refused with 403 and recorded; the admin's audit log shows these denials and reports **"Hash chain is intact"**. The server log contained no errors. Screenshots 01–09 in `docs/screenshots/`.
 
-### 7.4 Known defect
-Snapshot names currently accept any text, including `<script>` (`test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]`). This is **not exploitable** in the delivered system, because the interface writes names with `textContent` and the Content Security Policy blocks inline scripts. It is a missing defence-in-depth layer, tracked as a GitHub issue, and the fix is a character pattern and length limit on name fields. No critical authorization, injection, secret-exposure or unsafe-file-handling defect is open.
+### 7.4 Defects found and fixed
+When all four parts were integrated, `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]` failed: snapshot names accepted any text, including `<script>alert(1)</script>`, with no length limit. It was **not exploitable**, because the interface writes names with `textContent` and the Content Security Policy blocks inline scripts, but it removed a layer of defence that threat #14 relies on. It was tracked as issue #8 and fixed in PR #12: names are now 1–128 characters from a safe set. The same PR made `INVALID_SNAPSHOT` name the failing fields (never their values) and made duplicate detection work on the normalised content; both are covered by new tests (`test_api.py::test_invalid_snapshot_names_failed_field_without_value`, `::test_reformatted_duplicate_returns_409`).
+
+**No security defect is open.** In particular, there is no unresolved authorization, injection, secret-exposure or unsafe-file-handling defect.
 
 ## 8. Limitations
 Full statement in `docs/limitations_ethics.md`. In brief:
@@ -171,4 +173,4 @@ Full statement in `docs/limitations_ethics.md`. In brief:
 - **Reproduce the results:** `pytest -v` and `python scripts/measure.py`.
 
 ## 11. Team workflow
-Work was split by layer, with interfaces agreed first in `docs/CONTRACTS.md` so members could build in parallel. Each part was developed on its own branch and integrated through pull requests (#1–#7 and later), with the test suite run before each merge. Tests for parts not yet merged were written against the contracts and enabled automatically once the code arrived. Integration of all four parts surfaced three issues (an unclear upload response field, the name-validation gap, and a test assumption about rate limits), which were fixed or tracked.
+Work was split by layer, with interfaces agreed first in `docs/CONTRACTS.md` so members could build in parallel. Each part was developed on its own branch and integrated through pull requests (#1–#12), with the test suite run before each merge. Tests for parts not yet merged were written against the contracts and enabled automatically once the code arrived. Remaining work was tracked as GitHub issues (#8–#10). Integration of all four parts surfaced an unclear upload response field (PR #6), the name-validation gap (#8 → PR #12) and two smaller upload improvements (PR #12); all are fixed.
