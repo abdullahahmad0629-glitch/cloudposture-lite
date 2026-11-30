@@ -60,7 +60,8 @@ Browser (static/)  →  API (app/routers/)  →  Security engine (app/engine/)  
 
 | Document | Contents |
 |---|---|
-| [`docs/final_report.md`](docs/final_report.md) | the final report: problem, requirements, design, security, results |
+| [`docs/final_report.pdf`](docs/final_report.pdf) | **the final report (PDF, with diagrams)**: problem, requirements, architecture, threats, controls, results |
+| [`docs/final_report.md`](docs/final_report.md) | the same report as plain text |
 | [`docs/user_admin_guide.md`](docs/user_admin_guide.md) | how to use the app as analyst, viewer and admin |
 | [`docs/threat_model.md`](docs/threat_model.md) | data-flow diagram, trust boundaries, 18 threats → mitigations → tests |
 | [`docs/test_plan.md`](docs/test_plan.md) | T1–T5 and T-final results, metrics, screenshots |
