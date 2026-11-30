@@ -153,7 +153,7 @@ def test_data_survives_restart(client):
 @needs_upload
 def test_uploaded_snapshot_survives_restart(client):
     from app.main import app
-    sid = upload(client, login(client, "analyst"), "clean.json").json()["snapshot_id"]
+    sid = upload(client, login(client, "analyst"), "clean.json").json()["id"]
     with TestClient(app) as restarted:
         login(restarted, "analyst")
         assert sid in [s["id"] for s in restarted.get("/api/snapshots").json()]
@@ -162,7 +162,7 @@ def test_uploaded_snapshot_survives_restart(client):
 @needs_upload
 def test_admin_threshold_change_changes_result_and_is_audited(client):
     h = login(client, "admin")
-    sid = upload(client, h, "t4_stale_key.json").json()["snapshot_id"]
+    sid = upload(client, h, "t4_stale_key.json").json()["id"]
     assert client.post(f"/api/snapshots/{sid}/scan", headers=h).json()["finding_count"] == 1
 
     r = client.put("/api/admin/rules/STALE_ACCESS_KEY", headers=h,
