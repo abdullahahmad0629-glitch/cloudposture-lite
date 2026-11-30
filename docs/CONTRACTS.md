@@ -47,9 +47,9 @@ Actions: login, logout, snapshot_import, scan, finding_status_change, export, co
 |---|---|---|
 | POST | /api/auth/login, /api/auth/logout | anyone / signed in |
 | GET | /api/auth/me | signed in |
-| POST | /api/snapshots (file upload) | admin, analyst |
+| POST | /api/snapshots (multipart field `file`) → 201 with the snapshot record `{id, account, captured_at, sha256, asset_count, uploaded_by, uploaded_at}` | admin, analyst |
 | GET | /api/snapshots, /api/snapshots/{id}/assets | all |
-| POST | /api/snapshots/{id}/scan | admin, analyst |
+| POST | /api/snapshots/{id}/scan → 201 `{id, snapshot_id, engine_version, finding_count, duration_ms, summary}` | admin, analyst |
 | GET | /api/scans, /api/scans/{id}/findings?severity=&status= | all |
 | PATCH | /api/findings/{id} `{status, note, confirm}` | admin, analyst |
 | GET | /api/scans/{id}/export | admin, analyst |
