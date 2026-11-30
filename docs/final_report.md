@@ -7,7 +7,7 @@
 ## Summary
 CloudPosture Lite is a working, locally run web application that audits exported AWS-style configuration snapshots against five security rules. Every finding is explained with evidence, scored, and tracked through a remediation and exception workflow. The application itself is protected by authenticated sessions, three server-enforced roles, CSRF protection, strict input validation, rate limiting, safe errors, and a hash-chained, append-only audit log.
 
-On the synthetic evaluation set it detects every seeded misconfiguration with **0 false positives and 0 false negatives** (5/5 rules covered), in under 0.1 ms per snapshot. All **107** automated tests pass. Integration testing found one input-validation gap, which was fixed before submission (section 7.4).
+On the synthetic evaluation set it detects every seeded misconfiguration with **0 false positives and 0 false negatives** (5/5 rules covered), in under 0.1 ms per snapshot. All **107** automated tests pass. Testing found two defects, an input-validation gap and data left in the page after logout, and both were fixed before submission (section 7.4).
 
 ---
 
@@ -74,7 +74,7 @@ The system follows the required five-layer design. Security logic lives in the s
 | Husnain | database schema and connection, repository (all SQL), password hashing, sessions, CSRF, `require_roles`, rate limiting, error handling, security headers, scan / findings / status endpoints |
 | Saad | snapshot schema validation, asset inventory, the five rules, risk scoring, upload / snapshot / asset endpoints, fixtures |
 | Dawood | complete web interface (login, upload, inventory, scans, scan comparison, findings, evidence, admin rules, audit log), sanitized report export |
-| Abdullah | hash-chained audit log, admin endpoints, seed and metrics scripts, test suite (`conftest`, audit, admin, API, engine tests), threat model, test plan, user/admin guide, limitations and ethics, this report |
+| Abdullah | hash-chained audit log, admin endpoints, seed and metrics scripts, test suite (`conftest`, audit, admin, API, engine tests), integration fixes (name validation and clearer upload errors, PR #12; clearing the page on logout and session loss, PR #15), threat model, test plan, user/admin guide, limitations and ethics, this report |
 
 ## 4. Threats
 The full model is in `docs/threat_model.md`: assets, a data-flow diagram with three trust boundaries, and 18 STRIDE threats each mapped to a mitigation and the test that proves it.
@@ -147,6 +147,8 @@ Following the README on a clean database: analyst uploads and scans `all_violati
 ### 7.4 Defects found and fixed
 When all four parts were integrated, `test_engine.py::test_invalid_snapshots_are_rejected[html-in-name]` failed: snapshot names accepted any text, including `<script>alert(1)</script>`, with no length limit. It was **not exploitable**, because the interface writes names with `textContent` and the Content Security Policy blocks inline scripts, but it removed a layer of defence that threat #14 relies on. It was tracked as issue #8 and fixed in PR #12: names are now 1–128 characters from a safe set. The same PR made `INVALID_SNAPSHOT` name the failing fields (never their values) and made duplicate detection work on the normalised content; both are covered by new tests (`test_api.py::test_invalid_snapshot_names_failed_field_without_value`, `::test_reformatted_duplicate_returns_409`).
 
+A second defect was found during manual testing: logging out, or losing a session, only **hid** the application view. Data already loaded stayed in the page, including open panels and, after an admin session, the rules table and audit log. If a different user then signed in in the same browser tab, that data could reappear, and the admin's audit log remained in the HTML where developer tools could read it. The server was never affected and still refused every unauthorized request. Fixed in PR #15: logout and session loss now reload the page, so nothing from the previous session survives, and the "signed out" or "session expired" notice is carried across the reload. Verified in the browser: after an admin logs out, 0 audit, rule or asset rows remain in the page, and a viewer who signs in next starts clean.
+
 **No security defect is open.** In particular, there is no unresolved authorization, injection, secret-exposure or unsafe-file-handling defect.
 
 ## 8. Limitations
@@ -166,11 +168,24 @@ Full statement in `docs/limitations_ethics.md`. In brief:
 - **Accountability:** every action is attributed to a named user, and risk acceptance needs a written reason. Users are told their actions are logged.
 - **Honesty:** results are reported with their limits and every claim here links to a test, measurement or screenshot.
 
-## 10. Setup and use
+## 10. Setup, use and recovery
 - **Install and run:** `README.md` (Python 3.11+, `pip install -r requirements.txt`, `python scripts/seed_users.py`, `uvicorn app.main:app`).
 - **How to use each role:** `docs/user_admin_guide.md`.
 - **Demo script:** `README.md`, "Demo script".
 - **Reproduce the results:** `pytest -v` and `python scripts/measure.py`.
 
+### 10.1 Recovery
+
+| Situation | What to do |
+|---|---|
+| Lost or leaked demo passwords | `python scripts/seed_users.py --reset`: issues new random passwords, ends those users' sessions, and records `password_reset` in the audit log. |
+| "Too many attempts" at login | Wait one minute. Limits are kept in memory, so a server restart also clears them. |
+| Session expired | Sign in again. The page reloads clean, so nothing from the old session remains. |
+| Server crashed or was restarted | Start it again with `uvicorn app.main:app`. All data is in `data/cloudposture.db` and survives restarts (`test_data_survives_restart`, `test_uploaded_snapshot_survives_restart`). |
+| Back up the data | Stop the server, then copy the whole `data/` folder. The database uses SQLite WAL mode, so include `cloudposture.db-wal` and `-shm` if present. Restore by copying the folder back while the server is stopped. |
+| Start completely fresh | Stop the server, delete `data/`, and run `python scripts/seed_users.py` again. |
+| A rule was misconfigured | An admin sets it back in **Rules** (defaults: `max_age_days` 90, `sensitive_ports` [22, 3389]). Earlier scans keep the settings they were run with, so their results stay explainable. |
+| **Verify hash chain** reports tampering | Treat every event from `broken_at_seq` onward as untrusted. Keep a copy of `data/` as evidence, check who had access to that folder, and compare against the latest backup. Do not try to "repair" the log: it is append-only by design. |
+
 ## 11. Team workflow
-Work was split by layer, with interfaces agreed first in `docs/CONTRACTS.md` so members could build in parallel. Each part was developed on its own branch and integrated through pull requests (#1–#12), with the test suite run before each merge. Tests for parts not yet merged were written against the contracts and enabled automatically once the code arrived. Remaining work was tracked as GitHub issues (#8–#10). Integration of all four parts surfaced an unclear upload response field (PR #6), the name-validation gap (#8 → PR #12) and two smaller upload improvements (PR #12); all are fixed.
+Work was split by layer, with interfaces agreed first in `docs/CONTRACTS.md` so members could build in parallel. Each part was developed on its own branch and integrated through pull requests (#1–#15), with the test suite run before each merge. Tests for parts not yet merged were written against the contracts and enabled automatically once the code arrived. Remaining work was tracked as GitHub issues (#8–#10). Integration and manual testing surfaced an unclear upload response field (PR #6), the name-validation gap (#8 → PR #12), two smaller upload improvements (PR #12) and data left in the page after logout (PR #15); all are fixed.
