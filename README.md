@@ -32,7 +32,7 @@ Run the tests: `pytest` · Show metrics: `python scripts/measure.py`
 | `LOGGING_DISABLED` | CloudTrail off or missing | medium | T5 |
 
 ## Results
-- **104 / 105** automated tests pass (the one failure is a tracked name-validation issue).
+- **107 / 107** automated tests pass.
 - **5/5** rules proven, **0 false positives, 0 false negatives** on the sample fixtures, under 0.1 ms per scan.
 - Full results, evidence and screenshots: [`docs/test_plan.md`](docs/test_plan.md).
 
